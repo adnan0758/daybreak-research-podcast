@@ -3,3 +3,5 @@ uvicorn[standard]>=0.34,<1
 httpx>=0.28,<1
 pydantic-settings>=2.8,<3
 tzdata>=2025.2
+
+supervisor>=4.2,<5
