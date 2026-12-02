@@ -1,116 +1,336 @@
-# Daybreak
+# Daybreak — Scheduled Research-to-Podcast Agent
 
-A daily research briefing, made for listening. Create an account, choose a topic and a local time, and receive a researched podcast of about five minutes. The app uses Next.js, FastAPI, a durable background worker, Tavily search, an OpenAI-compatible writing API, Gnani.ai speech synthesis, and Resend email.
+**A daily research briefing, made for listening.**
 
-The included demo runs without provider credentials. It uses a packaged spoken sample and clearly labels episodes as demonstrations; it does not present sample content as current research or send real email.
+Daybreak transforms a research topic into an approximately five-minute podcast. Users can create an account, choose a topic, configure a daily schedule in their local timezone, and receive researched audio briefings.
 
-## Run with Docker
+**Live Demo:** http://3.26.50.35:3000  
+**GitHub Repository:** https://github.com/adnan0758/daybreak-research-podcast
 
-Requires Docker Engine with Compose v2.
+---
+
+## Overview
+
+Daybreak automates the research-to-podcast workflow:
+
+1. Users create an account and configure a daily research briefing.
+2. Tavily searches for recent, relevant information about the selected topic.
+3. OpenAI generates a structured podcast script using the retrieved sources.
+4. Gnani.ai converts the narration into audio.
+5. The generated episode is stored and made available in the application.
+6. Resend can deliver an email notification when an episode is ready.
+
+The application uses a separate background worker for scheduled and on-demand generation, with persistent job state and bounded retries.
+
+## Technology Stack
+
+| Component | Technology |
+|---|---|
+| Frontend | Next.js, React |
+| Backend | FastAPI, Python 3.12 |
+| Background processing | Durable background worker |
+| Research | Tavily Search API |
+| Script generation | OpenAI API |
+| Text-to-speech | Gnani.ai |
+| Email notifications | Resend |
+| Database | SQLite |
+| Audio storage | Persistent Docker volume |
+| Deployment | Docker Compose, AWS EC2 |
+
+## Architecture
+
+```text
+                  ┌──────────────────┐
+                  │   Next.js UI     │
+                  └────────┬─────────┘
+                           │
+                           ▼
+                  ┌──────────────────┐
+                  │   FastAPI API    │
+                  └────────┬─────────┘
+                           │
+                           ▼
+                  ┌──────────────────┐
+                  │  SQLite Database │
+                  │  Jobs & Schedules│
+                  └────────┬─────────┘
+                           │
+                           ▼
+                  ┌──────────────────┐
+                  │ Background Worker│
+                  └────────┬─────────┘
+                           │
+              ┌────────────┼────────────┐
+              ▼            ▼            ▼
+          ┌────────┐  ┌────────┐  ┌──────────┐
+          │ Tavily │  │ OpenAI │  │ Gnani.ai │
+          │Research│  │ Script │  │   TTS    │
+          └────────┘  └────────┘  └────┬─────┘
+                                       │
+                                       ▼
+                                ┌────────────┐
+                                │Audio Storage│
+                                └────────────┘
+                                       │
+                                       ▼
+                                ┌────────────┐
+                                │   Resend   │
+                                │Notification│
+                                └────────────┘
+```
+
+## Features
+
+- **Authentication:** Email/password registration, sign-in, and sign-out with private user accounts.
+- **Daily scheduling:** Create, edit, pause, resume, and delete briefings using IANA timezones.
+- **On-demand generation:** Generate a podcast immediately using the Generate Now action.
+- **Automated research:** Retrieve recent information and source links using Tavily.
+- **AI script generation:** Generate structured podcast narration using OpenAI.
+- **Audio synthesis:** Convert narration into speech using Gnani.ai.
+- **Audio playback:** Listen to generated episodes and inspect their research sources.
+- **Email notifications:** Notify users when episodes are ready using Resend.
+- **Durable background jobs:** Persist job progress, failures, and retry state.
+- **Bounded retries:** Retry failed generation and email delivery separately.
+- **Persistent storage:** Preserve user accounts, schedules, job state, episode scripts, and audio.
+
+## Run Locally with Docker
+
+### Prerequisites
+
+- Docker Engine
+- Docker Compose v2
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/adnan0758/daybreak-research-podcast.git
+cd daybreak-research-podcast
+```
+
+### 2. Configure environment variables
 
 ```bash
 cp .env.example .env
+```
+
+The default demo mode works without provider credentials.
+
+### 3. Start the application
+
+```bash
 docker compose up --build -d
 ```
 
-Open [localhost:3000](http://localhost:3000), create an account, add a briefing, and choose **Generate now**. Keep the worker running for generation and daily scheduling. API documentation is available at [localhost:8000/docs](http://localhost:8000/docs).
+### 4. Access the application
+
+- Frontend: http://localhost:3000
+- API documentation: http://localhost:8000/docs
+
+Create an account, add a briefing, and select **Generate Now**.
+
+Keep the background worker running for on-demand generation and daily scheduling.
+
+### Useful Docker commands
+
+View application logs:
 
 ```bash
 docker compose logs -f api worker
+```
+
+View running services:
+
+```bash
+docker compose ps
+```
+
+Stop the application:
+
+```bash
 docker compose down
 ```
 
-The `podcast-data` Docker volume preserves accounts, schedules, job state, and audio. `docker compose down` preserves it. Do not remove the volume unless you intend to erase application data.
+The `podcast-data` Docker volume preserves accounts, schedules, job state, and audio. Running `docker compose down` preserves this volume. Avoid `docker compose down -v` unless you intend to delete application data.
 
-## Run without Docker
+## Run Without Docker
 
-Requires Python 3.12+, Node.js 22+, and a Bash shell on macOS, Linux, or WSL.
+### Prerequisites
+
+- Python 3.12+
+- Node.js 22+
+- Bash shell on macOS, Linux, or WSL
+
+### 1. Install backend dependencies
 
 ```bash
 cp .env.example .env
+
 python3 -m venv .venv
+
 .venv/bin/python -m pip install -r backend/requirements-dev.txt
+```
+
+### 2. Install frontend dependencies
+
+```bash
 cd frontend
 npm ci
 cd ..
+```
+
+### 3. Start Daybreak
+
+```bash
 bash scripts/start-local.sh
 ```
 
-On macOS, after installing dependencies, you can also double-click **Start Daybreak.command**. It starts the same local demo. Open `http://localhost:3000` and create your own account; no default user or password is bundled.
+Open http://localhost:3000 and create an account.
 
-The script starts all three services and stops them when you press Ctrl+C. To run them separately, use three terminals from the project root:
+The script starts the frontend, API, and background worker. Press `Ctrl+C` to stop the services.
+
+Alternatively, run the services separately using three terminals from the project root.
+
+**Terminal 1 — FastAPI**
 
 ```bash
-# Terminal 1
 cd backend
 ../.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
+**Terminal 2 — Background worker**
+
 ```bash
-# Terminal 2
 cd backend
 ../.venv/bin/python -m app.worker
 ```
 
+**Terminal 3 — Next.js frontend**
+
 ```bash
-# Terminal 3
 cd frontend
 npm run dev
 ```
 
-Use `http://localhost:3000` consistently; a browser cookie for `localhost` is separate from one for `127.0.0.1`.
+Use `http://localhost:3000` consistently. Browser cookies for `localhost` and `127.0.0.1` are separate.
 
-## Enable live generation
+## Demo Mode and Live Generation
 
-Edit the root `.env`:
+### Demo mode
 
-```dotenv
+The included demo works without external provider credentials.
+
+It uses a packaged spoken sample and clearly identifies episodes as demonstrations. It does not represent sample content as current research or send real email.
+
+### Enable live generation
+
+Configure the root `.env` file:
+
+```env
 DEMO_MODE=false
+
 TAVILY_API_KEY=your_tavily_key
-OPENAI_API_KEY=your_writing_api_key
+OPENAI_API_KEY=your_openai_key
 GNANI_API_KEY=your_gnani_key
+
 RESEND_API_KEY=your_resend_key
 EMAIL_FROM=Daybreak <episodes@your-verified-domain.com>
 ```
 
-Get Gnani credentials from the [Gnani dashboard](https://app.gnani.ai/voice/text-to-speech). The speech endpoint, model, language, and sample rate are configurable because account access and supported models can vary. Set `OPENAI_BASE_URL` and `OPENAI_MODEL` if using a compatible alternative. Live generation requires research, writing, and speech credentials; email additionally needs a Resend key and verified sender domain. Missing live configuration produces an explicit failure rather than silently generating a demonstration.
+Additional configurable settings include:
 
-Restart the API and worker after changing configuration:
+```env
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=gpt-4o-mini
+
+GNANI_TTS_URL=https://api.vachana.ai/api/v1/tts/inference
+GNANI_MODEL=timbre-v2.5
+GNANI_LANGUAGE=en-IN
+GNANI_SAMPLE_RATE=24000
+```
+
+Provider configuration:
+
+- **Tavily:** Research and source discovery.
+- **OpenAI:** Podcast script generation.
+- **Gnani.ai:** Text-to-speech synthesis. Obtain credentials from the [Gnani dashboard](https://app.gnani.ai/voice/text-to-speech).
+- **Resend:** Email notifications. Requires a valid API key and verified sender domain.
+
+The speech endpoint, model, language, and sample rate are configurable because supported models and account access can vary.
+
+Live podcast generation requires research, writing, and speech credentials. Email notifications additionally require Resend configuration.
+
+Restart the API and worker after changing environment variables:
 
 ```bash
 docker compose up -d --force-recreate api worker
 ```
 
-## What works
+Never commit `.env` or expose provider API keys in source control.
 
-- Email/password registration, sign-in, sign-out, and private user accounts.
-- Create, edit, pause, resume, and delete daily briefings with an IANA timezone.
-- Generate an episode immediately or let the separate worker enqueue it daily.
-- Persist episode progress, script, source links, audio, failures, and email delivery state.
-- Play authenticated audio and inspect the research behind an episode.
-- Retry failed generation or email delivery separately using durable state and bounded attempts.
+## Podcast Generation and Scheduling
 
-Deleting a briefing removes it and its episode history from the workspace and cancels queued work. The server retains the underlying rows and audio for storage maintenance; deletion is not a physical data-erasure operation.
+- Research begins at the configured local schedule time.
+- The worker processes queued generation jobs.
+- The generated narration targets 650–800 words for an approximately five-minute episode.
+- Actual audio duration depends on the selected voice and speaking rate.
+- Email notification is sent after the generation pipeline completes; delivery is not guaranteed at the exact scheduled minute.
 
-**Timing:** research starts at the selected time. The email arrives after research, script writing, and speech synthesis complete; it is not guaranteed to arrive at the exact scheduled minute. A five-minute episode targets 650–800 words, with actual duration depending on the voice.
+## Verification and Testing
 
-## Verify
+Run backend tests:
 
 ```bash
 cd backend
 ../.venv/bin/python -m pytest -q
-cd ../frontend
+```
+
+Run frontend type checking:
+
+```bash
+cd frontend
 npm run typecheck
+```
+
+Build the frontend:
+
+```bash
 npm run build
 ```
 
-Provider tests use mocked HTTP responses, so they do not consume API credits. A successful mocked test is not a live-provider verification. Test a live episode after configuring your own credentials.
+Provider tests use mocked HTTP responses and do not consume API credits. Successful mocked tests do not replace verification with live provider credentials.
 
-See [architecture](docs/ARCHITECTURE.md) for queue, identity, and scheduling decisions, and [deployment](docs/DEPLOYMENT.md) for a cloud VM deployment with persistent storage and HTTPS. This source package includes deployment configuration; it does not imply that a public deployment or GitHub repository has already been created.
+## Deployment
 
-## Scope and tradeoffs
+Daybreak is deployed on AWS EC2 using Docker Compose.
 
-This is a self-contained single-host application. SQLite and audio share a local persistent volume; do not run the containers across multiple hosts or place SQLite on network storage. There is no password reset, email verification, account deletion flow, multi-region failover, or object-storage retention policy. The app uses password-based sessions rather than a managed identity service. Deploy behind HTTPS before enabling secure production sessions.
+**Live application:** http://3.26.50.35:3000
 
-The assignment's form submission and messages to HR are manual steps; the application does not perform them.
+Deployment documentation:
 
+- [Deployment Guide](docs/DEPLOYMENT.md)
+- [Architecture Documentation](docs/ARCHITECTURE.md)
+
+The current public demo uses HTTP and is intended for assignment evaluation. Do not enter sensitive information. For production use, deploy behind HTTPS, enable secure cookies, and configure appropriate network access.
+
+## Scope and Trade-offs
+
+Daybreak is designed as a self-contained, single-host application.
+
+- SQLite and generated audio share a persistent local Docker volume.
+- The application is not designed to run across multiple hosts or use SQLite on network storage.
+- There is no password reset, email verification, account deletion flow, or multi-region failover.
+- There is no object-storage retention policy.
+- Authentication uses password-based sessions rather than a managed identity provider.
+
+Deleting a briefing removes it and its episode history from the workspace and cancels queued work. Underlying database rows and audio remain available for storage maintenance; deletion is not physical data erasure.
+
+For production deployments, use HTTPS, secure session cookies, persistent backups, and a suitable storage-retention strategy.
+
+---
+
+## Project Links
+
+- **Live Application:** http://3.26.50.35:3000
+- **Source Code:** https://github.com/adnan0758/daybreak-research-podcast
+- **Architecture:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- **Deployment:** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
